@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/admin_role.dart';
 import '../services/admin_repository.dart';
 import '../services/auth_service.dart';
 import '../services/hearts_repository.dart';
@@ -173,9 +174,12 @@ class SessionProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   bool remoteSyncEnabled = false;
 
-  /// Whether the signed-in user is an admin (admins-table membership).
+  /// Whether the signed-in user has any admin role (public.admins row).
   /// Display gating only — every admin RPC/function re-checks server-side.
   bool isAdmin = false;
+
+  /// The signed-in user's admin role; null for ordinary users.
+  AdminRole? adminRole;
 
   /// Last hydration failure message (Arabic), if any. Cleared on success.
   String? lastInitError;
@@ -194,6 +198,7 @@ class SessionProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (event == AuthChangeEvent.signedOut) {
       remoteSyncEnabled = false;
       isAdmin = false;
+      adminRole = null;
       _teardownProfilesWatch();
       notifyListeners();
       return;
@@ -228,17 +233,20 @@ class SessionProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (!signedIn) {
         lastInitError = null;
         isAdmin = false;
+        adminRole = null;
         notifyListeners();
         return;
       }
 
-      // Admin-membership RPC (fn_is_admin()). Kept out of the main try so a
-      // failure here can't fail hydration — the flag simply stays false.
+      // Admin role RPC (fn_my_admin_role()). Kept out of the main try so a
+      // failure here can't fail hydration — the dashboard just stays hidden.
       try {
-        isAdmin = await AdminRepository(client).fetchIsAdmin();
+        adminRole = await AdminRepository(client).fetchAdminRole();
+        isAdmin = adminRole != null;
       } catch (e, st) {
         isAdmin = false;
-        AppLog.error('fetchIsAdmin FAILED', e, st);
+        adminRole = null;
+        AppLog.error('fetchAdminRole FAILED', e, st);
       }
 
       // Flush local outbox (failed XP/streak/lesson writes) BEFORE reading
@@ -305,6 +313,7 @@ class SessionProvider extends ChangeNotifier with WidgetsBindingObserver {
     } finally {
       remoteSyncEnabled = false;
       isAdmin = false;
+      adminRole = null;
       lastInitError = null;
       _teardownProfilesWatch();
       notifyListeners();

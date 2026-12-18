@@ -340,6 +340,23 @@ final GoRouter router = GoRouter(
   // Used by the subscription celebration gate to surface its modal on the
   // root navigator, above whatever route is active.
   navigatorKey: _rootNavigatorKey,
+  // Scoped editors may only reach content-editing routes — deep links to
+  // dashboards, users, subscriptions or question analytics bounce to the
+  // content editor. Server-side gates still enforce this on every RPC.
+  redirect: (context, state) {
+    final location = state.matchedLocation;
+    if (!location.startsWith('/admin')) return null;
+    final role = Provider.of<SessionProvider>(context, listen: false).adminRole;
+    if (role == null || role.isFullAdmin) return null; // null = still hydrating
+    const scopedAllowed = {
+      Routes.adminContentEditor,
+      Routes.adminContentUnits,
+      Routes.adminContentLesson,
+      Routes.adminContentQuestions,
+      Routes.adminContentQuestion,
+    };
+    return scopedAllowed.contains(location) ? null : Routes.adminContentEditor;
+  },
   routes: [
     GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
     GoRoute(

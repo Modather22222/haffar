@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haffar/models/admin_role.dart';
 import 'package:haffar/models/admin_stats.dart';
 
 void main() {
@@ -118,6 +119,7 @@ void main() {
       'league': 'gold',
       'is_subscribed': false,
       'is_admin': true,
+      'role': 'content_editor',
       'created_at': '2026-08-01T10:00:00+00:00',
       'last_streak_date': '2026-09-25',
       'last_active_at': '2026-09-25T12:44:12.514162+00:00',
@@ -132,6 +134,8 @@ void main() {
       expect(u.xp, 190);
       expect(u.streak, 31);
       expect(u.isAdmin, isTrue);
+      expect(u.adminRole, AdminRole.contentEditor);
+      expect(u.adminRole!.label, 'محرر محتوى');
       expect(u.isSubscribed, isFalse);
       expect(u.lastStreakDate, DateTime(2026, 9, 25));
       expect(u.lastActiveAt, isNotNull);
@@ -168,6 +172,27 @@ void main() {
       expect(page.total, 0);
       expect(page.users, isEmpty);
     });
+
+    test('role maps every wire value to the matching AdminRole', () {
+      for (final role in AdminRole.values) {
+        final u = AdminUserRow.fromJson({...rowJson, 'role': role.wire});
+        expect(u.adminRole, role);
+      }
+    });
+
+    test('missing / null / invalid role wire parses as null', () {
+      final noRole = Map<String, dynamic>.from(rowJson)..remove('role');
+      expect(AdminUserRow.fromJson(noRole).adminRole, isNull);
+      expect(
+        AdminUserRow.fromJson({...rowJson, 'role': null}).adminRole,
+        isNull,
+      );
+      expect(
+        AdminUserRow.fromJson({...rowJson, 'role': 'bogus'}).adminRole,
+        isNull,
+      );
+      expect(AdminUserRow.fromJson({...rowJson, 'role': 42}).adminRole, isNull);
+    });
   });
 
   group('AdminUserDetail', () {
@@ -182,7 +207,8 @@ void main() {
         'hearts': 5,
         'league': 'bronze',
         'is_subscribed': false,
-        'is_admin': false,
+        'is_admin': true,
+        'role': 'content_quiz_editor',
         'created_at': '2026-09-01T00:00:00+00:00',
         'last_streak_date': null,
         'lessons_done': 2,
@@ -228,6 +254,7 @@ void main() {
     test('parses nested detail payload', () {
       final d = AdminUserDetail.fromJson(json);
       expect(d.profile.displayName, 'أحمد');
+      expect(d.profile.adminRole, AdminRole.contentQuizEditor);
       expect(d.unitsDone, 1);
       expect(d.attempts, 40);
       expect(d.accuracy, 70.5);

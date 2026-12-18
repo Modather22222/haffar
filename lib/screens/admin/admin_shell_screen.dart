@@ -9,10 +9,9 @@ import 'admin_users_screen.dart';
 import 'admin_widgets.dart';
 import 'admin_activity_screen.dart';
 
-/// Admin-only tab shell: نظرة عامة / المستخدمون / المحتوى / النشاط.
-///
-/// Route: /admin. The client-side isAdmin guard is display-level only —
-/// every data call behind it re-checks fn_is_admin() on the server.
+/// Admin shell. Full admins get all four tabs; scoped editors get only the
+/// content screen. This is display-level gating — every RPC/RLS call behind
+/// it re-checks the role on the server.
 class AdminShellScreen extends StatefulWidget {
   const AdminShellScreen({super.key});
 
@@ -25,58 +24,63 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = context.watch<SessionProvider>().isAdmin;
-    if (!isAdmin) {
+    final role = context.watch<SessionProvider>().adminRole;
+    if (role == null) {
       return const _UnauthorizedScreen();
     }
+    final fullAdmin = role.isFullAdmin;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('لوحة التحكم'),
+        title: Text(fullAdmin ? 'لوحة التحكم' : role.label),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: SafeArea(
-        child: IndexedStack(
-          index: _index,
-          children: const [
-            AdminOverviewScreen(),
-            AdminUsersScreen(),
-            AdminContentScreen(),
-            AdminActivityScreen(),
-          ],
-        ),
+        child: fullAdmin
+            ? IndexedStack(
+                index: _index,
+                children: const [
+                  AdminOverviewScreen(),
+                  AdminUsersScreen(),
+                  AdminContentScreen(),
+                  AdminActivityScreen(),
+                ],
+              )
+            : const AdminContentScreen(),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        backgroundColor: HaffarColors.white,
-        indicatorColor: HaffarColors.primary.withValues(alpha: 0.15),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'نظرة عامة',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
-            label: 'المستخدمون',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'المحتوى',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.show_chart_outlined),
-            selectedIcon: Icon(Icons.show_chart),
-            label: 'النشاط',
-          ),
-        ],
-      ),
+      bottomNavigationBar: fullAdmin
+          ? NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              backgroundColor: HaffarColors.white,
+              indicatorColor: HaffarColors.primary.withValues(alpha: 0.15),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard),
+                  label: 'نظرة عامة',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people),
+                  label: 'المستخدمون',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.menu_book_outlined),
+                  selectedIcon: Icon(Icons.menu_book),
+                  label: 'المحتوى',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.show_chart_outlined),
+                  selectedIcon: Icon(Icons.show_chart),
+                  label: 'النشاط',
+                ),
+              ],
+            )
+          : null,
     );
   }
 }

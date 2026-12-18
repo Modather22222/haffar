@@ -4,12 +4,15 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../design_system/colors.dart';
+import '../../models/admin_role.dart';
 import '../../models/admin_stats.dart';
 import '../../providers/content_provider.dart';
+import '../../providers/session_provider.dart';
 import '../../services/admin_repository.dart';
 import '../../utils/app_toast.dart';
 import 'admin_push_dialog.dart';
 import 'admin_widgets.dart';
+import 'content_editor/editor_dialogs.dart';
 
 /// One user's full profile: stats, per-subject progress, recent activity
 /// and the admin actions (targeted push + streak/hearts/progress resets).
@@ -253,6 +256,60 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
       }
     });
   }
+
+  /// Confirms + runs a full-admin-only role change, then refreshes the detail.
+  Future<void> _changeRole({
+    required String label,
+    required String message,
+    required Future<void> Function() action,
+    bool destructive = false,
+  }) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'تأكيد: $label',
+      message: message,
+      confirmLabel: label,
+      destructive: destructive,
+    );
+    if (!ok || !mounted) return;
+    await _runGuarded(() async {
+      try {
+        await action();
+        await _load();
+        if (mounted) AppToast.success('تم: $label');
+      } catch (e) {
+        if (mounted) {
+          AppToast.error(
+            e,
+            fallback: 'تعذر تغيير صلاحية الأدمن',
+            logContext: 'admin_role_change',
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _grantRole(AdminRole role) {
+    final label = 'منح صلاحية ${role.label}';
+    return _changeRole(
+      label: label,
+      message: 'سيتم منح صلاحية ${role.label} لهذا المستخدم.',
+      action: () => _repo.grantRole(widget.userId, role),
+    );
+  }
+
+  Future<void> _promoteToAdmin() => _changeRole(
+    label: 'ترقية إلى أدمن',
+    message: 'سيتم منح هذا المستخدم صلاحية أدمن كاملة.',
+    action: () => _repo.grantRole(widget.userId, AdminRole.admin),
+  );
+
+  Future<void> _revokeAdmin() => _changeRole(
+    label: 'إلغاء صلاحية الأدمن',
+    message: 'سيتم سحب جميع صلاحيات الأدمن من هذا المستخدم.',
+    destructive: true,
+    action: () => _repo.revokeAdmin(widget.userId),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -632,12 +689,97 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                   ),
                 ),
               ),
+              // Role management is full-admin only — display gating here is
+              // mirrored by the server-side RPC checks.
+              if (context.watch<SessionProvider>().adminRole?.isFullAdmin ??
+                  false) ...[
+                const SizedBox(height: 8),
+                const Divider(height: 1),
+                const SizedBox(height: 8),
+                _roleControls(),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+
+  /// Grant/upgrade/revoke controls for the viewed user. Full admins have no
+  /// controls here — peers can't be demoted or revoked from this screen.
+  Widget _roleControls() {
+    final role = _detail!.profile.adminRole;
+    if (role?.isFullAdmin ?? false) return const SizedBox.shrink();
+
+    final buttons = <Widget>[];
+    if (role == null) {
+      buttons.addAll([
+        _grantRoleButton(AdminRole.contentEditor, Icons.edit_note),
+        const SizedBox(height: 8),
+        _grantRoleButton(AdminRole.contentQuizEditor, Icons.quiz),
+        const SizedBox(height: 8),
+      ]);
+    } else {
+      buttons.addAll([
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _promoteToAdmin,
+            icon: const Icon(Icons.admin_panel_settings, size: 18),
+            label: const Text(
+              'ترقية إلى أدمن',
+              style: TextStyle(fontFamily: kAdminFont, fontSize: 12),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _revokeAdmin,
+            icon: const Icon(Icons.remove_moderator, size: 18),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: HaffarColors.error,
+              side: const BorderSide(color: HaffarColors.error),
+            ),
+            label: const Text(
+              'إلغاء صلاحية الأدمن',
+              style: TextStyle(fontFamily: kAdminFont, fontSize: 12),
+            ),
+          ),
+        ),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'صلاحيات الأدمن',
+          style: TextStyle(
+            fontFamily: kAdminFont,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: HaffarColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...buttons,
+      ],
+    );
+  }
+
+  Widget _grantRoleButton(AdminRole role, IconData icon) => SizedBox(
+    width: double.infinity,
+    child: OutlinedButton.icon(
+      onPressed: () => _grantRole(role),
+      icon: Icon(icon, size: 18),
+      label: Text(
+        'منح صلاحية ${role.label}',
+        style: const TextStyle(fontFamily: kAdminFont, fontSize: 12),
+      ),
+    ),
+  );
 
   Widget _subjectsCard(AdminUserDetail d) {
     if (d.bySubject.isEmpty) {

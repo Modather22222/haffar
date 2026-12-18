@@ -1,11 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../design_system/colors.dart';
 import '../../models/admin_stats.dart';
 import '../../models/subject.dart';
+import '../../providers/session_provider.dart';
 import '../../services/admin_repository.dart';
 import '../../utils/routes.dart';
 import 'admin_widgets.dart';
@@ -43,6 +45,17 @@ class _AdminContentScreenState extends State<AdminContentScreen>
       _error = null;
     });
     try {
+      // Scoped editors cannot call admin_content_stats (full-admin RPC);
+      // their content tab shows only the editor entry.
+      final role = context.read<SessionProvider>().adminRole;
+      if (role != null && !role.isFullAdmin) {
+        if (!mounted) return;
+        setState(() {
+          _subjects = const [];
+          _loading = false;
+        });
+        return;
+      }
       final subjects = await _repo.fetchContentStats();
       if (!mounted) return;
       setState(() {
@@ -73,16 +86,18 @@ class _AdminContentScreenState extends State<AdminContentScreen>
         itemCount: subjects.length + 1,
         itemBuilder: (context, i) {
           if (i == 0) {
-            return const Column(
+            return Column(
               children: [
-                Padding(
+                const Padding(
                   padding: EdgeInsets.only(bottom: 12),
                   child: _ContentEditorEntry(),
                 ),
-                Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: _QuestionAuditEntry(),
-                ),
+                if (context.read<SessionProvider>().adminRole?.isFullAdmin ??
+                    false)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: _QuestionAuditEntry(),
+                  ),
               ],
             );
           }

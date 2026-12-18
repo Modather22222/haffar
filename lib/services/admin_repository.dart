@@ -1,13 +1,13 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/admin_role.dart';
 import '../models/admin_stats.dart';
 
-/// Client for the admin-only RPCs and the admin-push edge function.
-///
-/// Every RPC is a security-definer function gated server-side by
-/// fn_is_admin() — the client can only call them; it cannot read other
-/// users' rows directly (RLS stays own-rows-only). Being logged in as a
-/// non-admin yields a `not authorized` PostgresException from every call.
+/// Client for the admin RPCs, scoped content editing and the admin-push edge
+/// function. Every RPC is a security-definer function gated server-side:
+/// full admins (fn_is_admin()) reach all of them, scoped editors only reach
+/// content RPCs (fn_can_edit_content()) and quiz settings (fn_can_edit_quizzes()).
+/// Being logged in without the required role yields `not authorized`.
 class AdminRepository {
   final SupabaseClient _client;
 
@@ -20,6 +20,28 @@ class AdminRepository {
     if (_client.auth.currentUser?.id == null) return false;
     final result = await _client.rpc('fn_is_admin');
     return result == true;
+  }
+
+  /// The signed-in user's role from public.admins (null for ordinary users).
+  /// Drives which dashboard tabs are shown — display only; the server still
+  /// re-checks the role on every admin RPC and RLS write.
+  Future<AdminRole?> fetchAdminRole() async {
+    if (_client.auth.currentUser?.id == null) return null;
+    final result = await _client.rpc('fn_my_admin_role');
+    return AdminRole.fromWire(result);
+  }
+
+  /// Full-admin only: grant a scoped role to an existing user.
+  Future<void> grantRole(String userId, AdminRole role) async {
+    await _client.rpc(
+      'admin_grant_admin',
+      params: {'p_user_id': userId, 'p_role': role.wire},
+    );
+  }
+
+  /// Full-admin only: remove a user's admin membership entirely.
+  Future<void> revokeAdmin(String userId) async {
+    await _client.rpc('admin_revoke_admin', params: {'p_user_id': userId});
   }
 
   Future<AdminOverview> fetchOverview() async {

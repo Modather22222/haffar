@@ -178,7 +178,8 @@ Deno.serve(async (req) => {
       if (callerErr) throw callerErr;
       const { data: admins, error: adminErr } = await supabase
         .from("admins")
-        .select("user_id");
+        .select("user_id")
+        .eq("role", "admin");
       if (adminErr) throw adminErr;
       targets = (admins ?? []).map((a) => a.user_id as string);
       if (targets.length === 0) {
@@ -189,12 +190,13 @@ Deno.serve(async (req) => {
       body = `أرسل ${name} طلب اشتراك`;
       logKind = "subscription_created";
     } else {
-      // Approval is an admin decision — re-check the admins table
-      // server-side (replaces the dropped profiles.is_admin column).
+      // Approval is an admin decision — re-check full-admin membership
+      // server-side (scoped editors are deliberately excluded).
       const { data: caller, error: callerErr } = await supabase
         .from("admins")
         .select("user_id")
         .eq("user_id", sub)
+        .eq("role", "admin")
         .maybeSingle();
       if (callerErr) throw callerErr;
       if (!caller) {

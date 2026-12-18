@@ -332,9 +332,9 @@ class _UserTile extends StatelessWidget {
                             color: HaffarColors.primary,
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
-                            'أدمن',
-                            style: TextStyle(
+                          child: Text(
+                            user.adminRole?.label ?? 'أدمن',
+                            style: const TextStyle(
                               fontFamily: kAdminFont,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,

@@ -8,6 +8,7 @@ import '../../../models/lesson.dart';
 import '../../../models/question.dart';
 import '../../../models/unit.dart';
 import '../../../providers/content_provider.dart';
+import '../../../providers/session_provider.dart';
 import '../../../services/content_admin_repository.dart';
 import '../../../services/content_repository.dart';
 import '../../../utils/content_validators.dart';
@@ -194,7 +195,12 @@ class _ContentUnitsScreenState extends State<ContentUnitsScreen> {
   /// the shared two-mode dialog, then saves through [updateUnitQuiz].
   /// Pinned-mode pool = the questions of the unit's lessons.
   Future<void> _editUnitQuiz(Unit unit) async {
-    if (!mounted) return;
+    // Quiz delivery is full-admin / content+quiz-editor only. Guard at entry
+    // so a stale UI or a deep link can't open the dialog or call the RPC.
+    if (!mounted ||
+        context.read<SessionProvider>().adminRole?.canEditQuizzes != true) {
+      return;
+    }
     final sizeController = TextEditingController(
       text: unit.quizSize?.toString() ?? '',
     );
@@ -523,6 +529,8 @@ class _UnitEditorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canEditQuizzes =
+        context.watch<SessionProvider>().adminRole?.canEditQuizzes == true;
     return AdminSectionCard(
       title: 'الوحدة $unitNumber — ${unit.title}',
       child: Column(
@@ -530,14 +538,15 @@ class _UnitEditorCard extends StatelessWidget {
           Wrap(
             alignment: WrapAlignment.end,
             children: [
-              TextButton.icon(
-                onPressed: onEditQuiz,
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text(
-                  'أسئلة التمرين',
-                  style: TextStyle(fontFamily: kAdminFont, fontSize: 12),
+              if (canEditQuizzes)
+                TextButton.icon(
+                  onPressed: onEditQuiz,
+                  icon: const Icon(Icons.tune, size: 16),
+                  label: const Text(
+                    'أسئلة التمرين',
+                    style: TextStyle(fontFamily: kAdminFont, fontSize: 12),
+                  ),
                 ),
-              ),
               TextButton.icon(
                 onPressed: onEditXp,
                 icon: const Icon(Icons.stars_outlined, size: 16),
@@ -906,6 +915,11 @@ class _UnitQuizDialogState extends State<_UnitQuizDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Never render the quiz editor for a scoped content editor — the button
+    // and [_editUnitQuiz] are already gated; this is the last line of defence.
+    if (context.watch<SessionProvider>().adminRole?.canEditQuizzes != true) {
+      return const SizedBox.shrink();
+    }
     return AlertDialog(
       title: const Text(
         'أسئلة تمرين الوحدة',

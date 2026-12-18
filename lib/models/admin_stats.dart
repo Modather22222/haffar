@@ -2,6 +2,8 @@
 // admin_user_detail, admin_content_stats, admin_activity). Parsing is kept
 // here — pure Dart, unit-tested without a Supabase connection.
 
+import 'admin_role.dart';
+
 /// One day of the activity/overview series.
 class AdminDayStat {
   final DateTime day;
@@ -112,6 +114,9 @@ class AdminUserRow {
   final String league;
   final bool isSubscribed;
   final bool isAdmin;
+
+  /// Scoped admin role from the RPC's `role` key; null for ordinary users.
+  final AdminRole? adminRole;
   final DateTime createdAt;
   final DateTime? lastStreakDate;
   final DateTime? lastActiveAt;
@@ -137,6 +142,7 @@ class AdminUserRow {
     required this.league,
     required this.isSubscribed,
     required this.isAdmin,
+    this.adminRole,
     required this.createdAt,
     required this.lastStreakDate,
     required this.lessonsDone,
@@ -163,6 +169,7 @@ class AdminUserRow {
     league: (json['league'] as String?) ?? '',
     isSubscribed: (json['is_subscribed'] as bool?) ?? false,
     isAdmin: (json['is_admin'] as bool?) ?? false,
+    adminRole: AdminRole.fromWire(json['role']),
     createdAt:
         DateTime.tryParse((json['created_at'] as String?) ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0),

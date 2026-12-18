@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../design_system/colors.dart';
 import '../../../models/subject.dart';
 import '../../../providers/content_provider.dart';
+import '../../../providers/session_provider.dart';
 import '../../../services/content_admin_repository.dart';
 import '../../../services/content_repository.dart';
 import '../../../utils/content_validators.dart';
@@ -70,6 +71,10 @@ class _ContentEditorScreenState extends State<ContentEditorScreen> {
   }
 
   Future<void> _editSubject([Subject? subject]) async {
+    // Subject CRUD is full-admin only (RLS subjects_admin_all). Scoped
+    // editors may browse subjects but must not write them.
+    final role = context.read<SessionProvider>().adminRole;
+    if (role != null && !role.isFullAdmin) return;
     final data = await _showSubjectDialog(subject);
     if (data == null || !mounted) return;
     try {
@@ -184,6 +189,8 @@ class _ContentEditorScreenState extends State<ContentEditorScreen> {
   }
 
   Future<void> _deleteSubject(Subject subject) async {
+    final role = context.read<SessionProvider>().adminRole;
+    if (role != null && !role.isFullAdmin) return;
     if (subject.units.isNotEmpty) {
       editorSnack(
         context,
@@ -220,17 +227,24 @@ class _ContentEditorScreenState extends State<ContentEditorScreen> {
         body: AdminErrorView(message: adminMessage(_error), onRetry: _load),
       );
     }
+    final role = context.watch<SessionProvider>().adminRole;
+    final isScoped = role != null && !role.isFullAdmin;
     final subjects = _subjects!;
     return Scaffold(
       appBar: _appBar(),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _editSubject(),
-        icon: const Icon(Icons.add),
-        label: const Text(
-          'مادة جديدة',
-          style: TextStyle(fontFamily: kAdminFont, fontWeight: FontWeight.w700),
-        ),
-      ),
+      floatingActionButton: isScoped
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _editSubject(),
+              icon: const Icon(Icons.add),
+              label: const Text(
+                'مادة جديدة',
+                style: TextStyle(
+                  fontFamily: kAdminFont,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: subjects.isEmpty
@@ -313,6 +327,8 @@ class _SubjectEditorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final role = context.watch<SessionProvider>().adminRole;
+    final isScoped = role != null && !role.isFullAdmin;
     final unitCount = subject.units.length;
     final imageAsset = subject.imageAsset;
     return AdminSectionCard(
@@ -367,24 +383,26 @@ class _SubjectEditorCard extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'تعديل',
-                onPressed: onEdit,
-                icon: const Icon(
-                  Icons.edit_outlined,
-                  size: 20,
-                  color: HaffarColors.textSecondary,
+              if (!isScoped) ...[
+                IconButton(
+                  tooltip: 'تعديل',
+                  onPressed: onEdit,
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: HaffarColors.textSecondary,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'حذف',
-                onPressed: onDelete,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  size: 20,
-                  color: HaffarColors.error,
+                IconButton(
+                  tooltip: 'حذف',
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: HaffarColors.error,
+                  ),
                 ),
-              ),
+              ],
               const Icon(Icons.chevron_left, color: HaffarColors.grey3),
             ],
           ),

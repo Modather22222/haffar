@@ -154,12 +154,13 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Server-side admin gate — never trust the client's flag. Membership
-    // lives in the dedicated admins table (service-role read, RLS-free).
+    // Server-side admin gate — never trust the client's flag. Only full
+    // admins (role = admin) may push; scoped editors are excluded.
     const { data: caller, error: callerErr } = await supabase
       .from("admins")
       .select("user_id")
       .eq("user_id", sub)
+      .eq("role", "admin")
       .maybeSingle();
     if (callerErr) throw callerErr;
     if (!caller) {

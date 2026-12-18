@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../design_system/colors.dart';
 import '../../../models/question.dart';
 import '../../../providers/content_provider.dart';
+import '../../../providers/session_provider.dart';
 import '../../../services/content_admin_repository.dart';
 import '../../../utils/question_types.dart';
 import '../../../utils/routes.dart';
@@ -59,6 +60,10 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
     super.dispose();
   }
 
+  /// Quiz delivery config is only relevant to roles allowed to edit it.
+  bool _canEditQuizzes() =>
+      context.read<SessionProvider>().adminRole?.canEditQuizzes == true;
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -70,14 +75,18 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
         widget.lessonIndex,
       );
       // Identity + quiz delivery settings in one row read (drafts included).
+      // Scoped content editors never see the delivery UI, so don't load or
+      // hold that config for them (writes are server-side guarded too).
       LessonQuizSettings? settings;
-      try {
-        settings = await _admin.fetchLessonQuizSettings(
-          widget.subjectId,
-          widget.lessonIndex,
-        );
-      } catch (_) {
-        // Cosmetic — editing still works with the defaults below.
+      if (_canEditQuizzes()) {
+        try {
+          settings = await _admin.fetchLessonQuizSettings(
+            widget.subjectId,
+            widget.lessonIndex,
+          );
+        } catch (_) {
+          // Cosmetic — editing still works with the defaults below.
+        }
       }
       if (!mounted) return;
       setState(() {
@@ -192,6 +201,9 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
   /// Persists the quiz delivery config: fixed count (quiz_size) or pinned
   /// ids (quiz_ids — overrides the count, display order preserved).
   Future<void> _saveSettings() async {
+    // Defense in depth: a deep link or a mid-flight role change must never
+    // reach the quiz-settings RPC for a content-only editor.
+    if (!_canEditQuizzes()) return;
     final lessonId = _lessonId;
     if (lessonId == null) {
       editorSnack(context, errorMessage: 'الدرس غير موجود');
@@ -226,6 +238,8 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canEditQuizzes =
+        context.watch<SessionProvider>().adminRole?.canEditQuizzes == true;
     if (_loading && _questions == null) {
       return Scaffold(appBar: _appBar(), body: const AdminLoadingView());
     }
@@ -251,9 +265,32 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
         child: questions.isEmpty
             ? ListView(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: QuizDeliveryCard(
+                  if (canEditQuizzes)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: QuizDeliveryCard(
+                        questions: questions,
+                        mode: _mode,
+                        sizeController: _sizeController,
+                        selectedIds: _selectedPinnedIds,
+                        busy: _busy,
+                        onModeChanged: (m) => setState(() => _mode = m),
+                        onTogglePinned: _togglePinned,
+                        onSizeDelta: _bumpSize,
+                        onSave: _saveSettings,
+                      ),
+                    ),
+                  const SizedBox(height: 120),
+                  const Center(
+                    child: AdminEmptyText('لا توجد أسئلة في هذا الدرس'),
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (canEditQuizzes) ...[
+                    QuizDeliveryCard(
                       questions: questions,
                       mode: _mode,
                       sizeController: _sizeController,
@@ -264,28 +301,8 @@ class _ContentQuestionListScreenState extends State<ContentQuestionListScreen> {
                       onSizeDelta: _bumpSize,
                       onSave: _saveSettings,
                     ),
-                  ),
-                  const SizedBox(height: 120),
-                  const Center(
-                    child: AdminEmptyText('لا توجد أسئلة في هذا الدرس'),
-                  ),
-                ],
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  QuizDeliveryCard(
-                    questions: questions,
-                    mode: _mode,
-                    sizeController: _sizeController,
-                    selectedIds: _selectedPinnedIds,
-                    busy: _busy,
-                    onModeChanged: (m) => setState(() => _mode = m),
-                    onTogglePinned: _togglePinned,
-                    onSizeDelta: _bumpSize,
-                    onSave: _saveSettings,
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
+                  ],
                   ...List.generate(questions.length, (i) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
